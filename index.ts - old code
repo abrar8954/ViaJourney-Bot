@@ -1,0 +1,120 @@
+import dotenv from "dotenv";
+import puppeteer from "puppeteer";
+import cron from "node-cron";
+import fs from "fs";
+import twilio from "twilio";
+
+dotenv.config();
+
+const { Twilio } = twilio;
+
+const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+const TWILIO_WHATSAPP_FROM = process.env.TWILIO_WHATSAPP_FROM; // e.g. 'whatsapp:+14155238886'
+const WHATSAPP_TO = process.env.WHATSAPP_TO; // e.g. 'whatsapp:+9715XXXXXXXX'
+const VFS_URL = "https://visa.vfsglobal.com/are/en/aus/book-appointment"; 
+
+console.log("TWILIO_ACCOUNT_SID: ", TWILIO_ACCOUNT_SID);
+console.log("TWILIO_AUTH_TOKEN: ", TWILIO_AUTH_TOKEN);
+console.log("TWILIO_WHATSAPP_FROM: ", TWILIO_WHATSAPP_FROM);
+console.log("WHATSAPP_TO: ", WHATSAPP_TO);
+
+const twilioClient = new Twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+
+async function sendWhatsAppText(body: string) {
+  if (!TWILIO_WHATSAPP_FROM || !WHATSAPP_TO) return;
+  await twilioClient.messages.create({
+    from: TWILIO_WHATSAPP_FROM,
+    to: WHATSAPP_TO,
+    body,
+  });
+}
+
+
+async function sendWhatsAppImage(imagePath: string, caption: string) {
+  if (!TWILIO_WHATSAPP_FROM || !WHATSAPP_TO) return;
+  await twilioClient.messages.create({
+    from: TWILIO_WHATSAPP_FROM,
+    to: WHATSAPP_TO,
+    body: caption,
+    mediaUrl: [
+      // You need to upload the image to a public URL for WhatsApp. For MVP, we can skip image or use a placeholder.
+      // For now, just send text alert and mention screenshot is saved locally.
+    ],
+  });
+}
+
+async function checkSlots() {
+  let browser;
+  try {
+    browser = await puppeteer.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.goto(VFS_URL, { waitUntil: "networkidle2", timeout: 60000 });
+    await page.waitForFunction(
+      () =>
+        document.body.innerText.includes('Pick an appointment date') &&
+        document.body.innerText.includes('Available') &&
+        document.body.innerText.includes('Unavailable'),
+      { timeout: 50000 }
+    );
+    // Try to find available slots (enabled/clickable date buttons)
+    const availableSlots = await page.evaluate(() => {
+      // Try common selectors for enabled/clickable calendar dates
+      // You may need to update this selector if VFS changes their UI
+      const slotButtons = Array.from(document.querySelectorAll('button, div'))
+        .filter(el => {
+          const text = el.textContent?.trim();
+          // Only numbers (dates), not disabled, and visually distinct
+          const isDate = text && /^\d{1,2}$/.test(text);
+          const isDisabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+          const style = window.getComputedStyle(el);
+          const isGreen = style.borderColor.includes('rgb(0, 128, 0)') || style.backgroundColor.includes('rgb(0, 128, 0)');
+          return isDate && !isDisabled && (isGreen || style.borderColor || style.backgroundColor);
+        });
+      return slotButtons.map(el => el.textContent?.trim()).filter(Boolean);
+    });
+    const screenshotPath = `slots_${Date.now()}.png` as `${string}.png`;
+    await page.screenshot({ path: screenshotPath });
+    if (availableSlots && availableSlots.length > 0) {
+      await sendWhatsAppText(
+        `Available slots found: ${availableSlots.join(', ')}. Screenshot saved locally.`
+      );
+      // Optionally, send image if you upload it to a public URL
+      fs.unlinkSync(screenshotPath);
+      console.log('Available slots:', availableSlots);
+      return true;
+    } else {
+      const now = new Date();
+      await sendWhatsAppText(
+        `Checked – no available slots – ${now.toLocaleString()}`
+      );
+      console.log('No available slots.');
+      return false;
+    }
+  } catch (err: any) {
+    await sendWhatsAppText(`⚠️ Error: ${err.message}`);
+    return false;
+  } finally {
+    if (browser) await browser.close();
+  }
+}
+
+// Schedule: every 12 minutes (between 10–15 min)
+cron.schedule("*/12 * * * *", async () => {
+  const found = await checkSlots();
+  // if (!found) {
+    
+  // }
+});
+
+// Daily heartbeat at 9:00 AM
+cron.schedule("0 9 * * *", async () => {
+  await sendWhatsAppText(
+    "🤖 Daily heartbeat: France VFS UAE slot checker is running."
+  );
+});
+
+console.log("ViaJourney Bot started");
+
+// Run the first check immediately
+checkSlots();
