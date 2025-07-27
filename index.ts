@@ -1,4 +1,8 @@
 const puppeteer = require("puppeteer");
+const axios = require("axios");
+
+const TWO_CAPTCHA_API_KEY = "ec104d7fcc16403ba2196d33101ea332"; // 🔁 Replace with your actual API key
+const TURNSTILE_SITEKEY = "0x4AAAAAABhlz7Ei4byodYjs";
 
 let browser: any;
 let page: any;
@@ -148,6 +152,38 @@ let page: any;
         ? extracted.chlPageData
         : "❌ Not found"
     );
+
+    // 🧩 Solve Turnstile via 2Captcha
+    console.log("🧠 Sending Turnstile challenge to 2Captcha...");
+    const captchaReq = await axios.get(
+      `http://2captcha.com/in.php?key=${TWO_CAPTCHA_API_KEY}&method=turnstile&sitekey=${TURNSTILE_SITEKEY}&pageurl=${page.url()}&json=1`
+    );
+
+    if (captchaReq.data.status !== 1) {
+      throw new Error("Failed to send captcha to 2Captcha: " + captchaReq.data.request);
+    }
+
+    const requestId = captchaReq.data.request;
+    let resultToken = "";
+
+    for (let i = 0; i < 20; i++) {
+      await new Promise((res) => setTimeout(res, 5000)); // Wait 5 sec
+      const resCheck = await axios.get(
+        `http://2captcha.com/res.php?key=${TWO_CAPTCHA_API_KEY}&action=get&id=${requestId}&json=1`
+      );
+      if (resCheck.data.status === 1) {
+        resultToken = resCheck.data.request;
+        break;
+      }
+    }
+
+    if (!resultToken) {
+      throw new Error("2Captcha did not return a valid solution.");
+    }
+
+    console.log("✅ 2Captcha solved! Token:", resultToken);
+
+    // 🧪 You can now use `resultToken` to bypass the Turnstile widget (e.g., inject into the DOM or simulate form submission)
 
     // 📅 Check for available slots
     const slots = await page.$$eval(".availableSlot", (elements: Element[]) =>
