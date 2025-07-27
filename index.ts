@@ -82,6 +82,72 @@ let page: any;
 
     console.log("✅ Filled email and password.");
 
+    // Code for get these(action, cData, chlPageData) values:
+    // Retry logic for iframe
+    let turnstileFrame = null;
+    for (let i = 0; i < 10; i++) {
+      const frames = page.frames();
+      turnstileFrame = frames.find((f: any) =>
+        f.url().includes("challenges.cloudflare.com")
+      );
+      if (turnstileFrame) break;
+      await new Promise((res) => setTimeout(res, 2000)); // wait 2s before retry
+    }
+
+    if (!turnstileFrame) {
+      console.log("❌ Turnstile iframe not found.");
+      await browser.close();
+      return;
+    }
+
+    console.log("✅ Found Turnstile iframe:", turnstileFrame.url());
+
+    // Extract Turnstile challenge variables from the iframe
+    const extracted = await turnstileFrame.evaluate(() => {
+      const _opt = (window as any)._cf_chl_opt || {};
+      const action =
+        _opt.cZone && _opt.cRay
+          ? `https://${_opt.cZone}/cdn-cgi/challenge-platform/h/g/flow/${_opt.cRay}`
+          : null;
+      const cData =
+        Object.values(_opt).find(
+          (val) =>
+            typeof val === "string" &&
+            /^[a-zA-Z0-9._-]{30,}$/.test(val) &&
+            val.length > 50
+        ) || null;
+
+      const chlPageData: any = {};
+      const keys = [
+        "cRay",
+        "cType",
+        "cH",
+        "cZone",
+        "chlApiRcV",
+        "v",
+        "md",
+        "release",
+      ];
+      keys.forEach((key) => {
+        if (_opt[key]) chlPageData[key] = _opt[key];
+      });
+
+      return {
+        action,
+        cData,
+        chlPageData,
+      };
+    });
+
+    console.log("\n🎯 Extracted Turnstile Challenge Data:");
+    console.log("→ action:", extracted.action || "❌ Not found");
+    console.log("→ cData:", extracted.cData || "❌ Not found");
+    console.log(
+      "→ chlPageData:",
+      Object.keys(extracted.chlPageData).length > 0
+        ? extracted.chlPageData
+        : "❌ Not found"
+    );
 
     // 📅 Check for available slots
     const slots = await page.$$eval(".availableSlot", (elements: Element[]) =>
