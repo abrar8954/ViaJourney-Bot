@@ -160,7 +160,9 @@ let page: any;
     );
 
     if (captchaReq.data.status !== 1) {
-      throw new Error("Failed to send captcha to 2Captcha: " + captchaReq.data.request);
+      throw new Error(
+        "Failed to send captcha to 2Captcha: " + captchaReq.data.request
+      );
     }
 
     const requestId = captchaReq.data.request;
@@ -184,6 +186,57 @@ let page: any;
     console.log("✅ 2Captcha solved! Token:", resultToken);
 
     // 🧪 You can now use `resultToken` to bypass the Turnstile widget (e.g., inject into the DOM or simulate form submission)
+    // Inject the token into the hidden Turnstile input field and enable the button
+    await page.evaluate((token: any) => {
+      const input: any = document.querySelector(
+        'input[name="cf-turnstile-response"]'
+      );
+      if (input) {
+        input.value = token;
+
+        // Dispatch 'input' and 'change' events to notify any JS listeners
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+
+      // Try to enable the disabled Sign In button
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (btn) => btn.textContent?.includes("Sign In")
+      );
+      if (button) {
+        button.disabled = false;
+        button.classList.remove("mat-mdc-button-disabled");
+      }
+    }, resultToken);
+
+    // Wait a bit after injecting the CAPTCHA token
+    await new Promise((res) => setTimeout(res, 1000));
+
+    // Select and click the correct Sign In button using evaluate
+    await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll("button"));
+      const signInBtn = buttons.find(
+        (btn) => btn.textContent?.trim() === "Sign In"
+      );
+
+      if (signInBtn) {
+        // Remove disabled attribute if it exists
+        signInBtn.removeAttribute("disabled");
+        signInBtn.classList.remove("mat-mdc-button-disabled");
+
+        // Simulate click
+        signInBtn.click();
+      } else {
+        throw new Error("❌ Could not find Sign In button.");
+      }
+    });
+
+    // Optional: Wait for navigation after click
+    await page
+      .waitForNavigation({ waitUntil: "networkidle2", timeout: 10000 })
+      .catch((err: any) => console.warn("⚠️ Navigation wait failed:", err));
+
+    console.log("✅ Login form submitted after injecting captcha token.");
 
     // 📅 Check for available slots
     const slots = await page.$$eval(".availableSlot", (elements: Element[]) =>
