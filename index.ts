@@ -187,25 +187,52 @@ let page: any;
 
     // 🧪 You can now use `resultToken` to bypass the Turnstile widget (e.g., inject into the DOM or simulate form submission)
     // Inject the token into the hidden Turnstile input field and enable the button
-    await page.evaluate((token: any) => {
-      const input: any = document.querySelector(
-        'input[name="cf-turnstile-response"]'
+    await page.evaluate((token: string) => {
+      // Select the dynamic Turnstile input field (specific id starting with 'cf-chl-widget-')
+      const captchaInput: any = Array.from(
+        document.querySelectorAll('input[type="hidden"]')
+      ).find(
+        (input: any) =>
+          input.name === "cf-turnstile-response" &&
+          input.id.startsWith("cf-chl-widget-")
       );
-      if (input) {
-        input.value = token;
 
-        // Dispatch 'input' and 'change' events to notify any JS listeners
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (captchaInput) {
+        captchaInput.value = token;
+
+        // Dispatch events to trigger Angular or other frontend validators
+        captchaInput.dispatchEvent(new Event("input", { bubbles: true }));
+        captchaInput.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        console.warn("❌ Could not find CAPTCHA input field");
       }
 
-      // Try to enable the disabled Sign In button
-      const button = Array.from(document.querySelectorAll("button")).find(
-        (btn) => btn.textContent?.includes("Sign In")
+      // Try to visually/semantically mark it as solved if necessary
+      const widgetContainer = document.querySelector(
+        "[appcloudflarerecaptcha]"
       );
-      if (button) {
-        button.disabled = false;
-        button.classList.remove("mat-mdc-button-disabled");
+      if (widgetContainer) {
+        widgetContainer.setAttribute("data-status", "solved");
+        widgetContainer.classList.add("cf-turnstile-success");
+      }
+
+      // Remove error message if present
+      const err = Array.from(document.querySelectorAll("div")).find((div) =>
+        div.textContent?.includes("Mandatory field cannot be left blank")
+      );
+      if (err) err.remove();
+
+      // Enable the Sign In button and click it
+      const signInBtn = Array.from(document.querySelectorAll("button")).find(
+        (btn) => btn.textContent?.trim() === "Sign In"
+      );
+
+      if (signInBtn) {
+        signInBtn.removeAttribute("disabled");
+        signInBtn.classList.remove("mat-mdc-button-disabled");
+        setTimeout(() => signInBtn.click(), 100); // delay helps trigger events cleanly
+      } else {
+        throw new Error("❌ Could not find Sign In button.");
       }
     }, resultToken);
 
