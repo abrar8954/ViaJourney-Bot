@@ -153,88 +153,89 @@ let page: any;
         : "❌ Not found"
     );
 
+    // Commented for minor time then come again on it:
     // 🧩 Solve Turnstile via 2Captcha
-    console.log("🧠 Sending Turnstile challenge to 2Captcha...");
-    const captchaReq = await axios.get(
-      `http://2captcha.com/in.php?key=${TWO_CAPTCHA_API_KEY}&method=turnstile&sitekey=${TURNSTILE_SITEKEY}&pageurl=${page.url()}&json=1`
-    );
+    // console.log("🧠 Sending Turnstile challenge to 2Captcha...");
+    // const captchaReq = await axios.get(
+    //   `http://2captcha.com/in.php?key=${TWO_CAPTCHA_API_KEY}&method=turnstile&sitekey=${TURNSTILE_SITEKEY}&pageurl=${page.url()}&json=1`
+    // );
 
-    if (captchaReq.data.status !== 1) {
-      throw new Error(
-        "Failed to send captcha to 2Captcha: " + captchaReq.data.request
-      );
-    }
+    // if (captchaReq.data.status !== 1) {
+    //   throw new Error(
+    //     "Failed to send captcha to 2Captcha: " + captchaReq.data.request
+    //   );
+    // }
 
-    const requestId = captchaReq.data.request;
-    let resultToken = "";
+    // const requestId = captchaReq.data.request;
+    // let resultToken = "23hhtr78s3226sjh3wqw4";
 
-    for (let i = 0; i < 20; i++) {
-      await new Promise((res) => setTimeout(res, 5000)); // Wait 5 sec
-      const resCheck = await axios.get(
-        `http://2captcha.com/res.php?key=${TWO_CAPTCHA_API_KEY}&action=get&id=${requestId}&json=1`
-      );
-      if (resCheck.data.status === 1) {
-        resultToken = resCheck.data.request;
-        break;
-      }
-    }
+    // for (let i = 0; i < 20; i++) {
+    //   await new Promise((res) => setTimeout(res, 5000)); // Wait 5 sec
+    //   const resCheck = await axios.get(
+    //     `http://2captcha.com/res.php?key=${TWO_CAPTCHA_API_KEY}&action=get&id=${requestId}&json=1`
+    //   );
+    //   if (resCheck.data.status === 1) {
+    //     resultToken = resCheck.data.request;
+    //     break;
+    //   }
+    // }
 
-    if (!resultToken) {
-      throw new Error("2Captcha did not return a valid solution.");
-    }
+    // if (!resultToken) {
+    //   throw new Error("2Captcha did not return a valid solution.");
+    // }
 
-    console.log("✅ 2Captcha solved! Token:", resultToken);
+    // console.log("✅ 2Captcha solved! Token:", resultToken);
 
     // 🧪 You can now use `resultToken` to bypass the Turnstile widget (e.g., inject into the DOM or simulate form submission)
     // Inject the token into the hidden Turnstile input field and enable the button
-    await page.evaluate((token: string) => {
-      // Select the dynamic Turnstile input field (specific id starting with 'cf-chl-widget-')
-      const captchaInput: any = Array.from(
-        document.querySelectorAll('input[type="hidden"]')
-      ).find(
-        (input: any) =>
-          input.name === "cf-turnstile-response" &&
-          input.id.startsWith("cf-chl-widget-")
-      );
+    // await page.evaluate((token: string) => {
+    //   // Select the dynamic Turnstile input field (specific id starting with 'cf-chl-widget-')
+    //   const captchaInput: any = Array.from(
+    //     document.querySelectorAll('input[type="hidden"]')
+    //   ).find(
+    //     (input: any) =>
+    //       input.name === "cf-turnstile-response" &&
+    //       input.id.startsWith("cf-chl-widget-")
+    //   );
 
-      if (captchaInput) {
-        captchaInput.value = token;
+    //   if (captchaInput) {
+    //     captchaInput.value = token;
 
-        // Dispatch events to trigger Angular or other frontend validators
-        captchaInput.dispatchEvent(new Event("input", { bubbles: true }));
-        captchaInput.dispatchEvent(new Event("change", { bubbles: true }));
-      } else {
-        console.warn("❌ Could not find CAPTCHA input field");
-      }
+    //     // Dispatch events to trigger Angular or other frontend validators
+    //     captchaInput.dispatchEvent(new Event("input", { bubbles: true }));
+    //     captchaInput.dispatchEvent(new Event("change", { bubbles: true }));
+    //   } else {
+    //     console.warn("❌ Could not find CAPTCHA input field");
+    //   }
 
-      // Try to visually/semantically mark it as solved if necessary
-      const widgetContainer = document.querySelector(
-        "[appcloudflarerecaptcha]"
-      );
-      if (widgetContainer) {
-        widgetContainer.setAttribute("data-status", "solved");
-        widgetContainer.classList.add("cf-turnstile-success");
-      }
+    //   // Try to visually/semantically mark it as solved if necessary
+    //   const widgetContainer = document.querySelector(
+    //     "[appcloudflarerecaptcha]"
+    //   );
+    //   if (widgetContainer) {
+    //     widgetContainer.setAttribute("data-status", "solved");
+    //     widgetContainer.classList.add("cf-turnstile-success");
+    //   }
 
-      // Remove error message if present
-      const err = Array.from(document.querySelectorAll("div")).find((div) =>
-        div.textContent?.includes("Mandatory field cannot be left blank")
-      );
-      if (err) err.remove();
+    //   // Remove error message if present
+    //   const err = Array.from(document.querySelectorAll("div")).find((div) =>
+    //     div.textContent?.includes("Mandatory field cannot be left blank")
+    //   );
+    //   if (err) err.remove();
 
-      // Enable the Sign In button and click it
-      const signInBtn = Array.from(document.querySelectorAll("button")).find(
-        (btn) => btn.textContent?.trim() === "Sign In"
-      );
+    //   // Enable the Sign In button and click it
+    //   const signInBtn = Array.from(document.querySelectorAll("button")).find(
+    //     (btn) => btn.textContent?.trim() === "Sign In"
+    //   );
 
-      if (signInBtn) {
-        signInBtn.removeAttribute("disabled");
-        signInBtn.classList.remove("mat-mdc-button-disabled");
-        setTimeout(() => signInBtn.click(), 100); // delay helps trigger events cleanly
-      } else {
-        throw new Error("❌ Could not find Sign In button.");
-      }
-    }, resultToken);
+    //   if (signInBtn) {
+    //     signInBtn.removeAttribute("disabled");
+    //     signInBtn.classList.remove("mat-mdc-button-disabled");
+    //     setTimeout(() => signInBtn.click(), 100); // delay helps trigger events cleanly
+    //   } else {
+    //     throw new Error("❌ Could not find Sign In button.");
+    //   }
+    // }, resultToken);
 
     // Wait a bit after injecting the CAPTCHA token
     await new Promise((res) => setTimeout(res, 1000));
@@ -264,6 +265,133 @@ let page: any;
       .catch((err: any) => console.warn("⚠️ Navigation wait failed:", err));
 
     console.log("✅ Login form submitted after injecting captcha token.");
+
+    // ✅ Wait for dashboard page to load
+    try {
+      console.log("⏳ Waiting for dashboard to load...");
+
+      // Wait for any header or meaningful content to appear
+      await page.waitForSelector("h1", { timeout: 30000 });
+
+      // Confirm redirection to dashboard
+      const currentURL = page.url();
+      if (!currentURL.includes("/dashboard")) {
+        console.warn(
+          "⚠️ Dashboard URL not detected, waiting for redirection..."
+        );
+        await page.waitForFunction(
+          () => window.location.href.includes("/dashboard"),
+          { timeout: 20000 }
+        );
+      }
+
+      console.log("🎯 Dashboard page detected.");
+
+      // Wait for a brief moment to ensure content loads
+      await new Promise((res) => setTimeout(res, 3000));
+
+      // ✅ Try clicking "Start New Booking" like you did with Sign In
+      const clicked = await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll("button"));
+        const target = buttons.find(
+          (btn) => btn.textContent?.trim() === "Start New Booking"
+        );
+        if (target) {
+          target.scrollIntoView();
+          target.removeAttribute("disabled");
+          target.classList.remove("mat-mdc-button-disabled");
+          target.click();
+          return true;
+        }
+        return false;
+      });
+
+      if (clicked) {
+        console.log("✅ 'Start New Booking' button clicked.");
+      } else {
+        console.warn("❌ 'Start New Booking' button not found.");
+      }
+    } catch (e: any) {
+      console.error(
+        "❌ Failed to detect or click 'Start New Booking':",
+        e.message || e
+      );
+    }
+
+    //Application Detail Page
+    try {
+      console.log("⏳ Waiting for Application Detail page...");
+
+      await page.waitForFunction(
+        () => window.location.href.includes("/application-detail"),
+        { timeout: 20000 }
+      );
+
+      console.log("📄 Application Detail page loaded.");
+
+      // Wait a moment for dropdowns to initialize
+      await new Promise((res) => setTimeout(res, 3000));
+
+      // ✅ Fill in the dropdowns using their visible text
+      await page.evaluate(() => {
+        const selects = Array.from(
+          document.querySelectorAll("select")
+        ) as HTMLSelectElement[];
+
+        const setValueByVisibleText = (
+          select: HTMLSelectElement,
+          visibleText: string
+        ) => {
+          const option = Array.from(select.options).find(
+            (opt) => opt.textContent?.trim() === visibleText
+          );
+          if (option) {
+            select.value = option.value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        };
+
+        // Safely access each dropdown
+        if (selects.length >= 3) {
+          setValueByVisibleText(
+            selects[0],
+            "Australian Biometric Collection Centre-Dubai"
+          );
+          setValueByVisibleText(selects[1], "Digital Assistance");
+          setValueByVisibleText(
+            selects[2],
+            "Online visa form lodgement with biometric collection"
+          );
+        }
+      });
+
+      console.log("✅ Centre, Category, and Sub-category selected.");
+
+      // Optional: Click Continue
+      await new Promise((res) => setTimeout(res, 2000)); // Wait for slots to appear
+      const clicked = await page.evaluate(() => {
+        const continueBtn = Array.from(
+          document.querySelectorAll("button")
+        ).find((btn) => btn.textContent?.trim() === "Continue");
+        if (continueBtn) {
+          continueBtn.scrollIntoView();
+          continueBtn.click();
+          return true;
+        }
+        return false;
+      });
+
+      if (clicked) {
+        console.log("✅ Continue button clicked.");
+      } else {
+        console.warn("⚠️ Continue button not found.");
+      }
+    } catch (e: any) {
+      console.error(
+        "❌ Failed to handle Application Detail page:",
+        e.message || e
+      );
+    }
 
     // 📅 Check for available slots
     const slots = await page.$$eval(".availableSlot", (elements: Element[]) =>
