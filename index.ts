@@ -1,11 +1,35 @@
 const puppeteer = require("puppeteer");
 const axios = require("axios");
+const twilio = require("twilio");
+
+require("dotenv").config();
+
+//Twillio detail
+const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+const TWILIO_WHATSAPP_FROM = process.env.TWILIO_WHATSAPP_FROM;
+const TWILIO_WHATSAPP_TO = process.env.TWILIO_WHATSAPP_TO;
+
+const twilioClient = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
 
 const TWO_CAPTCHA_API_KEY = "ec104d7fcc16403ba2196d33101ea332"; // 🔁 Replace with your actual API key
 const TURNSTILE_SITEKEY = "0x4AAAAAABhlz7Ei4byodYjs";
 
 let browser: any;
 let page: any;
+
+const notifyViaWhatsApp = async (message: string) => {
+  try {
+    await twilioClient.messages.create({
+      body: message,
+      from: TWILIO_WHATSAPP_FROM,
+      to: TWILIO_WHATSAPP_TO,
+    });
+    console.log("✅ WhatsApp alert sent.");
+  } catch (err) {
+    console.error("❌ WhatsApp send error:", err);
+  }
+};
 
 (async () => {
   try {
@@ -401,8 +425,10 @@ let page: any;
     if (slots.length > 0) {
       const message = `🎯 Available slots: ${slots.join(", ")}`;
       console.log("✅", message);
+      notifyViaWhatsApp("🟢 Visa appointment slot for Australia is available. Please proceed to book your appointment.");
     } else {
       console.log("❌ No appointment slots found.");
+      notifyViaWhatsApp("🔴 No visa appointment slots available for Australia at the moment. Please check again later.");
     }
   } catch (err: any) {
     console.error("❌ Script failed:", err.message || err);
